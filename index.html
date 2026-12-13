@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>AI 사용량 위젯</title>
+<meta name="claude:search" content="Claude, GPT, Gemini, Muse, Pickle의 5시간·주간 사용량과 리셋 시각을 원형 게이지로 보여주는 모바일 위젯 화면입니다. 카드를 눌러 수치를 직접 입력하고 저장합니다. 파스텔 블루 배경에 서비스별 파스텔 색을 쓰며, 갤럭시 노트20 울트라 화면 폭에 맞춘 AI usage tracker입니다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E6F0FB">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* 레이아웃: 412dp 폭(노트20 울트라) 6칸 그리드, 위 3장·아래 2장 카드 */
+  --bg: #E6F0FB;
+  --card: #FFFFFF;
+  --ink: #1F2A3C;
+  --sub: #6B7A90;
+  --track: #E3E8EF;
+  --accent: #8DB8EC;
+  --font: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.wrap { max-width: 440px; margin: 0 auto; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 4px 10px; }
+header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+header .stamp { font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.card {
+  grid-column: span 2;
+  background: var(--card);
+  border: 0;
+  border-radius: 22px;
+  padding: 12px 6px 11px;
+  font-family: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(80, 120, 170, 0.10);
+  min-width: 0;
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch;
+}
+.card:nth-child(n+4) { grid-column: span 3; }
+.card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.card:active { transform: scale(0.98); }
+.ring { position: relative; width: 100%; max-width: 104px; aspect-ratio: 1; margin: 0 auto; }
+.ring svg { width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
+.ring .pct {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.card:nth-child(n+4) .ring { max-width: 112px; }
+.name { margin-top: 6px; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.lines { margin-top: 4px; font-size: 13px; font-weight: 500; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.lines .reset { display: block; margin-top: 2px; font-size: 11px; color: var(--sub); font-weight: 400; }
+.lines .reset.past { color: #C98A8A; }
+.lines { min-height: 4.6em; }
+.toolbar { display: flex; gap: 8px; margin-top: 12px; }
+.btn {
+  flex: 1; border: 0; border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 14px; font-weight: 700;
+  background: #FFFFFF; color: #3F6FA8; cursor: pointer; box-shadow: 0 2px 8px rgba(80,120,170,.10);
+}
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.hint { margin: 12px 4px 0; font-size: 12px; color: var(--sub); line-height: 1.55; }
+
+/* 입력 시트 */
+.scrim { position: fixed; inset: 0; background: rgba(31, 42, 60, 0.28); display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+.scrim.open { display: flex; }
+.sheet {
+  width: 100%; max-width: 440px; background: #fff; border-radius: 26px 26px 0 0;
+  padding: 18px 18px max(18px, env(safe-area-inset-bottom));
+  box-shadow: 0 -6px 30px rgba(40, 70, 110, .18);
+}
+.sheet h2 { margin: 0 0 12px; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.sheet h2 i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field.full { grid-column: 1 / -1; }
+.field label { font-size: 12px; color: var(--sub); font-weight: 500; }
+.field input {
+  width: 100%; font-family: inherit; font-size: 17px; font-weight: 500; padding: 11px 12px;
+  border: 1.5px solid #D5DFEC; border-radius: 12px; background: #F7FAFE; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.field input:focus { outline: none; border-color: var(--accent); background: #fff; }
+.sheet .row { display: flex; gap: 8px; margin-top: 14px; }
+.sheet .row .btn { box-shadow: none; background: #EEF3FA; }
+.sheet .row .btn.primary { background: #7FAEE6; color: #fff; flex: 1.6; }
+.sheet .row .btn.ghost { flex: .8; color: #8A97A9; }
+.err { color: #B86A6A; font-size: 12px; min-height: 16px; margin-top: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ring circle.arc { transition: stroke-dasharray .5s ease; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 사용량</h1>
+    <span class="stamp" id="stamp">기준 -</span>
+  </header>
+  <main class="grid" id="grid" aria-label="서비스별 사용량"></main>
+  <div class="toolbar">
+    <button class="btn" id="touch" type="button">기준 시각을 지금으로</button>
+  </div>
+  <p class="hint">카드를 누르면 5시간·주간 사용량(%)과 리셋 시각을 입력할 수 있어요. 바깥 링은 5시간, 안쪽 링은 주간 사용량이고, 가운데 숫자는 둘 중 큰 값입니다. 입력값은 이 브라우저에 저장됩니다.</p>
+</div>
+
+<div class="scrim" id="scrim">
+  <form class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <h2 id="sheetTitle"><i id="sheetDot"></i><span id="sheetName"></span></h2>
+    <div class="fields">
+      <div class="field">
+        <label for="f5h">5시간 사용량 (%)</label>
+        <input id="f5h" type="number" inputmode="numeric" min="0" max="100" step="1" placeholder="없으면 비움">
+      </div>
+      <div class="field">
+        <label for="fwk">주간 사용량 (%)</label>
+        <input id="fwk" type="number" inputmode="numeric" min="0" max="100" step="1" placeholder="없으면 비움">
+      </div>
+      <div class="field full">
+        <label for="frs">주간 리셋 시각</label>
+        <input id="frs" type="datetime-local">
+      </div>
+    </div>
+    <div class="err" id="err" role="alert"></div>
+    <div class="row">
+      <button class="btn ghost" type="button" id="cancel">닫기</button>
+      <button class="btn" type="button" id="clear">비우기</button>
+      <button class="btn primary" type="submit">저장</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  var KEY = 'ai-usage-widget-v1';
+  var SERVICES = [
+    { id: 'claude', name: 'Claude', color: '#E8A48A', tint: '#F6D9CD', ink: '#C0694A' },
+    { id: 'gpt',    name: 'GPT',    color: '#7FCDB6', tint: '#CDEBE1', ink: '#3E9C84' },
+    { id: 'gemini', name: 'Gemini', color: '#8DB8EC', tint: '#D1E2F7', ink: '#4A82CC' },
+    { id: 'muse',   name: 'Muse',   color: '#B7A6EC', tint: '#DDD5F6', ink: '#7C66D1' },
+    { id: 'pickle', name: 'Pickle', color: '#A8D388', tint: '#DAECC9', ink: '#6C9F48' }
+  ];
+
+  // 처음 열 때 보이는 예시(사진 속 수치). 직접 입력하면 바뀝니다.
+  var DEFAULTS = {
+    stamp: null,
+    data: {
+      claude: { h5: 15, wk: 15, reset: '2026-12-13T03:20' },
+      gpt:    { h5: null, wk: null, reset: '' },
+      gemini: { h5: 1, wk: 0, reset: '2026-12-13T04:23' },
+      muse:   { h5: null, wk: 7, reset: '2026-12-17T07:45' },
+      pickle: { h5: null, wk: null, reset: '' }
+    }
+  };
+
+  var state = load();
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (s && s.data) {
+          SERVICES.forEach(function (sv) { if (!s.data[sv.id]) s.data[sv.id] = { h5: null, wk: null, reset: '' }; });
+          return s;
+        }
+      }
+    } catch (e) {}
+    var d = JSON.parse(JSON.stringify(DEFAULTS));
+    d.stamp = new Date().toISOString();
+    return d;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function ampm(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    var ap = h < 12 ? '오전' : '오후';
+    var h12 = h % 12 === 0 ? 12 : h % 12;
+    return ap + ' ' + h12 + ':' + pad(m);
+  }
+  function fmtStamp(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return '기준 -';
+    return '기준 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + ampm(d);
+  }
+  function fmtReset(s) {
+    if (!s) return null;
+    var d = new Date(s);
+    if (isNaN(d)) return null;
+    return { text: '리셋 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ampm(d), past: d.getTime() < Date.now() };
+  }
+  function num(v) { return (v === null || v === undefined || v === '' || isNaN(+v)) ? null : Math.max(0, Math.min(100, Math.round(+v))); }
+
+  function ringSvg(sv, h5, wk) {
+    function arc(r, w, v, color) {
+      var track = '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="var(--track)" stroke-width="' + w + '"/>';
+      if (v === null || v <= 0) return track;
+      return track + '<circle class="arc" cx="50" cy="50" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + w +
+        '" stroke-linecap="round" pathLength="100" stroke-dasharray="' + Math.max(v, 1.2) + ' 100"/>';
+    }
+    return '<svg viewBox="0 0 100 100" aria-hidden="true">' + arc(44, 8, h5, sv.color) + arc(31, 7, wk, sv.tint === '' ? sv.color : sv.color + '99') + '</svg>';
+  }
+
+  function render() {
+    document.getElementById('stamp').textContent = fmtStamp(state.stamp);
+    var grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    SERVICES.forEach(function (sv) {
+      var d = state.data[sv.id];
+      var h5 = num(d.h5), wk = num(d.wk);
+      var big = (h5 === null && wk === null) ? null : Math.max(h5 || 0, wk || 0);
+      var rs = fmtReset(d.reset);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card';
+      btn.setAttribute('data-id', sv.id);
+      btn.setAttribute('aria-label', sv.name + ' 사용량 입력');
+      btn.innerHTML =
+        '<div class="ring">' + ringSvg(sv, h5, wk) + '<div class="pct">' + (big === null ? '–' : big + '%') + '</div></div>' +
+        '<div class="name" style="color:' + sv.ink + '">' + sv.name + '</div>' +
+        '<div class="lines">' +
+          (h5 !== null ? '5h ' + h5 + '%<br>' : '') +
+          '주간 ' + (wk !== null ? wk + '%' : '–') +
+          '<span class="reset' + (rs && rs.past ? ' past' : '') + '">' + (rs ? rs.text + '' : '리셋 –') + '</span>' +
+        '</div>';
+      btn.addEventListener('click', function () { openSheet(sv.id); });
+      grid.appendChild(btn);
+    });
+  }
+
+  // 입력 시트
+  var scrim = document.getElementById('scrim');
+  var form = document.getElementById('sheet');
+  var cur = null;
+  var f5 = document.getElementById('f5h'), fw = document.getElementById('fwk'), fr = document.getElementById('frs');
+  var err = document.getElementById('err');
+
+  function openSheet(id) {
+    cur = id;
+    var sv = SERVICES.filter(function (s) { return s.id === id; })[0];
+    var d = state.data[id];
+    document.getElementById('sheetName').textContent = sv.name;
+    document.getElementById('sheetDot').style.background = sv.color;
+    f5.value = num(d.h5) === null ? '' : num(d.h5);
+    fw.value = num(d.wk) === null ? '' : num(d.wk);
+    fr.value = d.reset || '';
+    err.textContent = '';
+    scrim.classList.add('open');
+    setTimeout(function () { f5.focus(); }, 30);
+  }
+  function closeSheet() { scrim.classList.remove('open'); cur = null; }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = f5.value.trim(), b = fw.value.trim();
+    if ((a !== '' && (isNaN(+a) || +a < 0 || +a > 100)) || (b !== '' && (isNaN(+b) || +b < 0 || +b > 100))) {
+      err.textContent = '사용량은 0에서 100 사이 숫자로 입력해 주세요.';
+      return;
+    }
+    state.data[cur] = { h5: a === '' ? null : Math.round(+a), wk: b === '' ? null : Math.round(+b), reset: fr.value || '' };
+    state.stamp = new Date().toISOString();
+    save(); render(); closeSheet();
+  });
+  document.getElementById('cancel').addEventListener('click', closeSheet);
+  document.getElementById('clear').addEventListener('click', function () { f5.value = ''; fw.value = ''; fr.value = ''; });
+  scrim.addEventListener('click', function (e) { if (e.target === scrim) closeSheet(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
+  document.getElementById('touch').addEventListener('click', function () {
+    state.stamp = new Date().toISOString(); save(); render();
+  });
+
+  render();
+  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
+})();
+</script>
+</body>
+</html>
